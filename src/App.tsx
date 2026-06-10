@@ -83,16 +83,26 @@ export default function App() {
         setLoading(false);
         return;
       }
-      const listData = await PterodactylClient.getServers(panelConfig);
-      const serversList = listData.data || [];
-      setServers(serversList);
+
+      let serversList: any[] = [];
+      let fetchError: string | null = null;
+      
+      try {
+        const listData = await PterodactylClient.getServers(panelConfig);
+        serversList = listData.data || [];
+      } catch (err: any) {
+        fetchError = err.message || "Failed to load servers list.";
+        console.warn("Standard client API servers query returned error:", err);
+      }
 
       const extractedId = localStorage.getItem("pterodactyl_extracted_server_id");
+      const targetId = extractedId || panelConfig.serverId;
+      
       let matchedServer = null;
-      if (extractedId && serversList.length > 0) {
+      if (targetId && serversList.length > 0) {
         matchedServer = serversList.find((s: any) => {
           const lUuid = s.attributes.uuid.toLowerCase();
-          const sId = extractedId.toLowerCase();
+          const sId = targetId.toLowerCase();
           // Match if standard uuid starts with raw short uuid, or if key fields match the extraction
           return (
             lUuid === sId || 
@@ -103,16 +113,42 @@ export default function App() {
         });
       }
 
+      // If we couldn't find the target server from the general list, OR if listing failed or returned empty,
+      // and we have a targetId, let's attempt to fetch it directly using granular Client API key privilege!
+      if (!matchedServer && targetId) {
+        try {
+          const singleServer = await PterodactylClient.getServer(panelConfig, targetId);
+          if (singleServer && singleServer.attributes) {
+            matchedServer = singleServer;
+            // Append or make it the only server in the client's working nodes list
+            serversList = [singleServer, ...serversList.filter((s: any) => s.attributes.uuid !== singleServer.attributes.uuid)];
+          }
+        } catch (err: any) {
+          console.warn("Direct individual server request skipped or failed:", err);
+          // If both list failed and direct request failed, and we have no servers, throw error feedback
+          if (serversList.length === 0) {
+            throw new Error(`Failed to access server "${targetId}". Verify credentials or URL: ${err.message || ""}`);
+          }
+        }
+      }
+
+      setServers(serversList);
+
       if (matchedServer) {
         setSelectedServer(matchedServer);
-        localStorage.removeItem("pterodactyl_extracted_server_id");
+        if (extractedId) {
+          localStorage.removeItem("pterodactyl_extracted_server_id");
+        }
       } else if (serversList.length > 0) {
         setSelectedServer(serversList[0]);
       } else {
         setSelectedServer(null);
+        if (fetchError) {
+          throw new Error(fetchError);
+        }
       }
     } catch (err: any) {
-      setErrorHeader(err.message || "Failed to load servers list. Please verify your URL and Client API credentials.");
+      setErrorHeader(err.message || "Failed to load server details. Please verify your URL and Client API credentials.");
       setServers([]);
       setSelectedServer(null);
     } finally {
@@ -351,12 +387,24 @@ export default function App() {
   const handleConfigSave = (newConfig: PanelConfig) => {
     // If user's url contains /server/[id], extract the [id]
     const serverIdMatch = newConfig.url.match(/\/server\/([a-zA-Z0-9\-]+)/);
+    let extractedId = "";
     if (serverIdMatch) {
-      const extractedId = serverIdMatch[1];
+      extractedId = serverIdMatch[1];
       localStorage.setItem("pterodactyl_extracted_server_id", extractedId);
     }
 
-    saveConfig(newConfig);
+    // Reset old states, so stale data from different server is wiped out immediately
+    setServers([]);
+    setSelectedServer(null);
+    setServerStats(null);
+    setLogs([]);
+
+    saveConfig({
+      url: newConfig.url,
+      apiKey: newConfig.apiKey,
+      serverId: extractedId || "" // Reset serverId if they provided a clean base URL without server route block
+    });
+
     // Reload configuration (which automatically sanitizes it via loadConfig & saveConfig)
     const freshConfig = loadConfig();
     setPanelConfig(freshConfig);

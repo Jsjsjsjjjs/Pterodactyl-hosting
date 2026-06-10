@@ -69,6 +69,7 @@ export interface ServerStats {
 export interface PanelConfig {
   url: string;
   apiKey: string;
+  serverId?: string;
 }
 
 export interface FileItem {

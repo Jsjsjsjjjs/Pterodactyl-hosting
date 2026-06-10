@@ -1,4 +1,4 @@
-import { PanelConfig, PterodactylServerList, ServerStats, FileItem, DatabaseAttributes, BackupAttributes } from "./types";
+import { PanelConfig, PterodactylServerList, ServerStats, FileItem, DatabaseAttributes, BackupAttributes, PterodactylServer } from "./types";
 
 // Local storage keys
 const CONFIG_KEY = "pterodactyl_controller_config";
@@ -30,7 +30,8 @@ export function loadConfig(): PanelConfig {
       const parsed = JSON.parse(saved);
       return {
         url: sanitizeUrl(parsed.url || ""),
-        apiKey: parsed.apiKey || ""
+        apiKey: parsed.apiKey || "",
+        serverId: parsed.serverId || ""
       };
     } catch {
       // Return default if parsing fails
@@ -38,7 +39,8 @@ export function loadConfig(): PanelConfig {
   }
   return {
     url: "",
-    apiKey: ""
+    apiKey: "",
+    serverId: ""
   };
 }
 
@@ -46,7 +48,8 @@ export function saveConfig(config: PanelConfig) {
   const cleanedUrl = sanitizeUrl(config.url);
   localStorage.setItem(CONFIG_KEY, JSON.stringify({
     url: cleanedUrl,
-    apiKey: config.apiKey
+    apiKey: config.apiKey,
+    serverId: config.serverId || ""
   }));
 }
 
@@ -98,6 +101,11 @@ export const PterodactylClient = {
   // Fetch servers list
   getServers: async (config: PanelConfig): Promise<PterodactylServerList> => {
     return await makeProxyRequest(config, "/");
+  },
+
+  // Fetch individual server metadata
+  getServer: async (config: PanelConfig, serverUuid: string): Promise<PterodactylServer> => {
+    return await makeProxyRequest(config, `/servers/${serverUuid}`);
   },
 
   // Fetch individual resource details
