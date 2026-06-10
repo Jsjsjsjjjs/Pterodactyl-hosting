@@ -1,0 +1,6 @@
+{
+  "name": "Pterodactyl Web Controller",
+  "description": "A beautiful, premium, and fully-featured dashboard to manage Pterodactyl-hosted servers, monitor resource usage in real-time, toggle power states, execute commands, browse files, and configure server databases.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
